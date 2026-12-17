@@ -1,0 +1,5 @@
+lessons/
+tools/.work/
+*.pptx
+node_modules/
+__pycache__/
