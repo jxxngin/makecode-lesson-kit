@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, copyFi
 import { execFileSync } from "node:child_process";
 import { join, basename, dirname, resolve } from "node:path";
 import { parseMain } from "./parse.mjs";
-import { dict, argsOf } from "./blocks-ko.mjs";
+import { dict, argsOf, extNote } from "./blocks-ko.mjs";
 import { fileURLToPath } from "node:url";
 
 const argv = process.argv.slice(2);
@@ -143,6 +143,8 @@ for (const s of seq) {
   step.newBlocks = newKeys.filter(k => dict(k) && dict(k).d && !["compare", "music.stringPlayable", "music.melodyPlayable", "animation.animationPresets", "tiles.locationOfSprite"].includes(k))
     .map(k => { const st = [...step.adds].map(r => r.startsWith("start") ? P.start[+r.slice(6)] : null).find(x => x && x.key === k); return chipOf(k, st); })
     .filter(c => c.code).slice(0, 3);
+  const notes = [...new Set(newKeys.map(extNote).filter(Boolean))];   // 확장 기능 블록 안내
+  if (notes.length) step.note = notes.join(" ");
   steps.push(step);
 }
 steps.push({ title: "완성한 게임을 처음부터 해 보고 숫자를 바꿔 난이도 맞추기", goals: ["처음부터 실행해서 앞 단계가 모두 되는지 확인하기", "도전: 속도·시간·점수 같은 숫자를 바꿔 알맞게 어렵게 만들기"], ask: "", newBlocks: [], adds: [], levels: {}, final: true });

@@ -70,6 +70,8 @@ node hex2lesson/make.mjs D:\예제\강아지와-음식들.hex ..\lessons\dog --n
 | `n`, `title`, `part` | 번호, 제목, 묶음 이름(없으면 기본) |
 | `goals[]` | 목표 줄. `:`로 끝나는 줄은 머리 문장, `<b>값</b>`은 굵게 |
 | `note`, `ask`, `answerNote` | 설명 한 줄, 생각해 보기 질문, 질문의 답(선생님용) |
+| `quiz` | 꼭 짚을 질문: `{"q":"질문?","choices":["보기","보기"],"answer":2,"why":"까닭","hints":["틀린 보기를 눌렀을 때"]}`. `answer`는 1부터 |
+| `gif` | "이렇게 되면 성공" GIF 바꾸기: `false`(찍지 않음) 또는 `{"inputs":["ArrowRight","z"],"ms":5000,"tail":"녹화할 때만 덧붙일 코드"}` |
 | `newBlocks[]` | 새 블록 칸: `key`, `d`(설명), `code`(그림으로 그릴 코드), `qimg`(그림 칸을 물음표로) |
 | `adds[]` | 이 단계에서 더하는 블록: `start:N`(시작하면 N번째), `ev:N`(N번째 이벤트) |
 | `levels` | 블록 위치별 공개도 0·1·2 (`start:3`, `ev:2`, `ev:2.1`, `ev:2.1/0`) |
@@ -96,6 +98,7 @@ node hex2lesson/make.mjs D:\예제\강아지와-음식들.hex ..\lessons\dog --n
 | `parse.mjs` | main.ts를 블록(문장·이벤트) 단위로 나눔 |
 | `blocks-ko.mjs` | 블록 사전: 새 블록 설명, 목표 문장, 새 블록 칸 그림 코드 |
 | `preview.mjs`, `pv.py` | 시뮬레이터 녹화 → GIF, 애셋 → 나오는 것들 (`../sim-shot.mjs` 사용) |
+| `stepgifs.mjs` | 단계마다 쌓인 코드를 돌려 "이렇게 되면 성공" GIF (`../stepgif.mjs`, `../gifs.py` 사용) |
 | `build.mjs` | 가리기 → 블록 그림(`../rb.mjs`, `../post.mjs`) → 본문 → 슬라이드(`../slides.mjs`) → PPT(`../build-pptx.mjs`) |
 | `check.mjs` | 점검 |
 

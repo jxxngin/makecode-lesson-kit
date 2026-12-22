@@ -7,13 +7,18 @@ import { fileURLToPath } from "node:url";
 const S = fileURLToPath(new URL("./.work", import.meta.url)); mkdirSync(S + "/cap", { recursive: true }); mkdirSync(S + "/cap2", { recursive: true });
 const [specFile, rawFile, outFile] = process.argv.slice(2);
 const specs = JSON.parse(readFileSync(specFile, "utf8")), raw = JSON.parse(readFileSync(rawFile, "utf8"));
-const b = await launch({ profile: S + "/cap/profile-post", port: 9353, w: 1400, h: 900 });
+const b = await launch({ profile: S + "/cap/profile-post" + (process.env.PN || ""), port: 9353 + 20 * (+process.env.PN || 0), w: 1400, h: 900 });
 const fn = `(function(svgText, spec){
   const host=document.getElementById('host'); host.innerHTML=svgText; const svg=host.querySelector('svg');
   const q=new Set(spec.q||[]); const NS='http://www.w3.org/2000/svg';
   const txt=(parent,x,y,s,css)=>{const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('dominant-baseline','central');t.textContent=s;Object.assign(t.style,css);parent.appendChild(t);return t;};
   const font=(()=>{const t=svg.querySelector('text.blocklyText');const c=getComputedStyle(t);return {fontFamily:c.fontFamily,fontSize:c.fontSize,fontWeight:c.fontWeight};})();
   const ownTexts=blk=>[...blk.querySelectorAll('text')].filter(t=>t.closest('g.blocklyBlock')===blk);
+  // 0) 부르는 블록 때문에 딸려 온 빈 함수 덩어리는 뺀다 (함수를 새로 만드는 그림은 spec.keepFn)
+  const canvas=svg.querySelector('g.blocklyBlockCanvas')||svg.querySelector('g.blocklyBlock').parentElement; const tops=[...canvas.children].filter(c=>c.classList.contains('blocklyBlock'));
+  if(tops.length>1&&!spec.keepFn){ for(const t of tops){ if(/^함수/.test(t.textContent.replace(/\\s/g,''))&&!/^함수호출/.test(t.textContent.replace(/\\s/g,''))&&!t.querySelector(':scope>g.blocklyBlock')&&canvas.querySelectorAll(':scope>g.blocklyBlock').length>1) t.remove(); }
+    const left=[...canvas.children].filter(c=>c.classList.contains('blocklyBlock')); if(left.length<tops.length){ const pos=left.map(t=>[t,...(t.getAttribute('transform').match(/-?[\\d.]+/g)||[0,0]).map(Number)]); const mx=Math.min(...pos.map(p=>p[1])),my=Math.min(...pos.map(p=>p[2])); for(const [t,x,y] of pos) t.setAttribute('transform','translate('+(x-mx+20)+', '+(y-my+20)+')');
+      let w=0,h=0; for(const [t,x,y] of pos){ const bb=t.getBBox(); w=Math.max(w,x-mx+bb.x+bb.width); h=Math.max(h,y-my+bb.y+bb.height); } w=Math.ceil(w)+2; h=Math.ceil(h)+2; svg.setAttribute('width',w); svg.setAttribute('height',h); svg.setAttribute('viewBox','0 0 '+w+' '+h); } }
   // 1) 블록 통째 바꾸기: 9999 = ? 블록, 98xx = 생략 줄
   for(const t of [...svg.querySelectorAll('text')]){
     const v=t.textContent.trim(); if(!/^(9999|98\\d\\d)$/.test(v)) continue;
@@ -31,7 +36,8 @@ const fn = `(function(svgText, spec){
     t.textContent=spec.mark||'?'; const w1=t.getComputedTextLength(); const anchor=t.getAttribute('text-anchor');
     t.setAttribute('x',(+t.getAttribute('x')||0)+(w0-w1)/2); t.style.fill='#fff'; t.style.fontWeight='700';
     const p=blk.querySelector(':scope>path.blocklyPath');
-    if(ownTexts(blk).length===1){ p.setAttribute('fill','rgba(255,255,255,.35)'); p.setAttribute('stroke','none'); }
+    if(ownTexts(blk).some(o=>o!==t&&/^["“”]/.test(o.textContent.trim()))||/^string|text$/.test(blk.getAttribute('data-shape')||'')||blk.classList.contains('text')){ p.setAttribute('fill','rgba(255,255,255,.35)'); p.setAttribute('stroke','none'); for(const o of ownTexts(blk)) o.style.fill='#fff'; [...blk.querySelectorAll('rect')].forEach(r=>{r.style.fill='transparent';r.setAttribute('fill','transparent');}); }
+    else if(ownTexts(blk).length===1){ p.setAttribute('fill','rgba(255,255,255,.35)'); p.setAttribute('stroke','none'); }
     else { const g=t.closest('g.blocklyField')||t.parentElement; const r=g.querySelector('rect'); const bb=g.getBBox();
       if(r){ r.setAttribute('fill','rgba(255,255,255,.35)'); r.setAttribute('stroke','none'); r.style.fill='rgba(255,255,255,.35)'; r.style.stroke='none'; }
       else { const rr=document.createElementNS(NS,'rect'); rr.setAttribute('x',bb.x-8);rr.setAttribute('y',bb.y-4);rr.setAttribute('width',bb.width+16);rr.setAttribute('height',bb.height+8);rr.setAttribute('rx',(bb.height+8)/2);rr.setAttribute('fill','rgba(255,255,255,.35)'); g.insertBefore(rr,g.firstChild); }

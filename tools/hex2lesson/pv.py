@@ -45,17 +45,17 @@ for it in meta:
         if not os.path.exists(f): continue
         im = Image.open(f).convert('RGBA')
         if im.getchannel('A').getbbox() is None: continue
-        label, order = (f'지도 · {name}' if name else '지도'), 1
+        label, order = (f'타일맵 · {name}' if name else '타일맵'), 1
         if im.width < 600: im = big(im, 600)
     else:
         fs = glob.glob(os.path.join(D, f'sim-raw{i:02d}.*'))
         if not fs: continue
         im = Image.open(fs[0]).convert('RGBA'); bb = im.getchannel('A').getbbox()
         if bb is None or max(im.size) <= 4 or (bb[2] - bb[0]) * (bb[3] - bb[1]) < 9: continue
-        if typ == '이미지' and (w, h) == (160, 120): label, order = '배경 그림', 0
+        if typ == '이미지' and (w, h) == (160, 120): label, order = '배경', 0
         elif typ == '타일': label, order = (f'타일 · {name}' if name else '타일'), 3
-        elif typ == '애니메이션': label, order = '움직이는 그림', 4
-        else: label, order = (name or '그림'), 2
+        elif typ == '애니메이션': label, order = '애니메이션', 4
+        else: label, order = (name or '스프라이트'), 2
         im = big(im, 320 if order == 0 else 96)
     hsh = hashlib.md5(im.tobytes()).hexdigest()
     if hsh in seen: continue

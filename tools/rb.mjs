@@ -11,7 +11,7 @@ const T = { a: { host: "https://arcade.makecode.com", pkg: "radio,arcade-text=gi
 const out = {};
 for (const t of ["a", "m"]) {
   const list = specs.filter(s => (s.t || "a") === t); if (!list.length) continue;
-  const b = await launch({ profile: S + "/cap/profile-render-" + t, port: t === "a" ? 9351 : 9352, w: 1400, h: 900 });
+  const b = await launch({ profile: S + "/cap/profile-render-" + t + (process.env.PN || ""), port: (t === "a" ? 9351 : 9352) + 20 * (+process.env.PN || 0), w: 1400, h: 900 });
   try {
     await b.goto(T[t].host + "/404probe");
     await b.eval(`(()=>{document.body.innerHTML='<div id=host></div>';window.__m=[];addEventListener('message',e=>__m.push(e.data));const f=document.createElement('iframe');f.id='r';f.src='${T[t].host}/---docs?render=1&lang=ko';document.body.appendChild(f);return 1})()`);

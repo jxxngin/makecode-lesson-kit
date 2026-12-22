@@ -62,8 +62,8 @@ export const DICT = {
   "tiles.getTileLocation": { drawer: "장면", d: "지도의 열·행 칸 위치를 알려 주는 블록이에요.", chip: "tiles.getTileLocation(0, 0)" },
   "tiles.setTileAt": { drawer: "장면", d: "그 자리의 타일을 바꾸는 블록이에요.", goal: (st, a) => `그 자리를 ${B(val(a[1]))}로 바꾸기`, act: () => "타일 바꾸기", chipQimg: 1, chipQimgCls: ["tileset_tile_picker"] },
   "tiles.setWallAt": { drawer: "장면", d: "고른 칸을 벽으로 만들거나 벽을 없애는 블록이에요.", goal: (st, a) => `그 칸을 벽으로 ${val(a[1]) === "false" ? "없애기" : "만들기"}`, act: () => "벽 만들기" },
-  "tiles.locationOfSprite": { drawer: "장면", d: "스프라이트가 있는 칸을 알려 주는 블록이에요." },
-  "tiles.locationInDirection": { drawer: "장면", d: "고른 칸의 바로 옆(위·아래·왼쪽·오른쪽) 칸을 알려 주는 블록이에요." },
+  "tiles.locationOfSprite": { drawer: "타일", ext: "tilemaps", d: "스프라이트가 있는 칸을 알려 주는 블록이에요." },
+  "tiles.locationInDirection": { drawer: "타일", ext: "tilemaps", d: "고른 칸의 바로 옆(위·아래·왼쪽·오른쪽) 칸을 알려 주는 블록이에요." },
   "info.changeScoreBy": { drawer: "정보", d: "점수를 올리거나 내리는 블록이에요.", goal: (st, a) => `점수 ${B((+a[0] > 0 ? "+" : "") + val(a[0]))}`, act: (st, a) => `점수 ${(+a[0] > 0 ? "+" : "") + val(a[0])}`, chip: "info.changeScoreBy(1)" },
   "info.setScore": { drawer: "정보", d: "점수를 정한 값으로 바꾸는 블록이에요.", goal: (st, a) => `점수 ${B(val(a[0]))}에서 시작하기`, act: () => "점수 정하기", chip: "info.setScore(0)" },
   "info.score": { drawer: "정보", d: "지금 점수를 알려 주는 블록이에요.", chip: "info.score()" },
@@ -88,7 +88,7 @@ export const DICT = {
   "animation.runImageAnimation": { drawer: "애니메이션", d: "그림 여러 장을 차례로 보여 주는 블록이에요.", goal: (st, a) => `그림 ${(a[1] || "").split("img`").length - 1}장을 ${B(val(a[2]))}ms마다 보여 주기`, act: () => "움직이는 그림 보여 주기" },
   "animation.runMovementAnimation": { drawer: "애니메이션", d: "정해진 움직임으로 스프라이트를 움직이는 블록이에요.", goal: () => "정해진 움직임으로 움직이기", act: () => "움직임 넣기" },
   "animation.animationPresets": { drawer: "애니메이션", d: "미리 만들어 둔 움직임을 고르는 블록이에요." },
-  "scroller.scrollBackgroundWithSpeed": { drawer: "Scroller", d: "배경 그림을 정한 속도로 계속 흐르게 하는 블록이에요.", goal: (st, a) => `배경이 vx ${B(val(a[0]))}, vy ${B(val(a[1]))}로 흐르게 하기`, act: () => "배경 흐르게 하기" },
+  "scroller.scrollBackgroundWithSpeed": { drawer: "Scroller", ext: "scroller", d: "배경 그림을 정한 속도로 계속 흐르게 하는 블록이에요.", goal: (st, a) => `배경이 vx ${B(val(a[0]))}, vy ${B(val(a[1]))}로 흐르게 하기`, act: () => "배경 흐르게 하기" },
   "randint": { drawer: "계산", d: "두 수 사이의 정수 하나를 아무렇게나 고르는 블록이에요.", chip: "randint(0, 10)" },
   "Math.percentChance": { drawer: "계산", d: "정한 확률로 참이 되는 블록이에요.", chip: "Math.percentChance(50)" },
   "if": { drawer: "논리", d: "조건이 참일 때만 안의 블록을 실행하는 블록이에요.", goal: () => "만약 조건이 맞으면", act: () => "조건 확인하기", chip: "if (true) {\n}" },
@@ -105,4 +105,7 @@ export function propEntry(key) {
     goal: st => { const v = st.text.split(/(\+|-)?=/).pop().trim(); return `\`${st.target}\`의 ${p}${m[2] ? "를 " + B(val(v)) + "만큼 바꾸기" : "를 " + B(val(v)) + "로 정하기"}`; },
     act: () => `${p} 정하기`, chip: `mySprite.${m[1]} ${m[2] ? "+=" : "="} 0` };
 }
+// 확장 기능 블록이 처음 나오는 단계에 붙일 안내 (교안-설계-가이드 4장)
+export const extNote = (k) => { const d = DICT[k]; if (!d || !d.ext) return null;
+  return `이 블록은 <b>${d.drawer}</b> 서랍에 있어요. <b>${d.ext}</b> 확장 기능이라 블록 이름이 영어일 수 있어요. 서랍 목록에 ${d.drawer}이(가) 없으면 맨 아래 <b>확장</b>에서 ${d.ext}를 검색해 추가해요.`; };
 export const dict = key => DICT[key] || propEntry(key) || null;

@@ -3,13 +3,13 @@
 //   동작: [{"wait":ms},{"key":"z"},{"hold":"ArrowRight","ms":800},{"shot":"이름"},{"full":1}]
 //   키: z(A 버튼), x(B 버튼), 화살표. 기본: 4초 기다렸다가 한 장
 import { launch } from "./cdp.mjs";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const [hex, out, actJson] = process.argv.slice(2);
 const acts = actJson ? JSON.parse(readFileSync(actJson, "utf8")) : [{ wait: 4000 }, { shot: "a" }];
 mkdirSync(dirname(out), { recursive: true });
-const b = await launch({ profile: fileURLToPath(new URL("./.work/cap/profile-sim", import.meta.url)), port: 9381, w: 1400, h: 1000 });
+const b = await launch({ profile: fileURLToPath(new URL("./.work/cap/profile-sim" + (process.env.PN || ""), import.meta.url)), port: 9500 + (+process.env.PN || 0), w: 1400, h: 1000 });
 const KEYS = { z: ["z", "KeyZ", 90], x: ["x", "KeyX", 88], ArrowRight: ["ArrowRight", "ArrowRight", 39], ArrowLeft: ["ArrowLeft", "ArrowLeft", 37], ArrowUp: ["ArrowUp", "ArrowUp", 38], ArrowDown: ["ArrowDown", "ArrowDown", 40] };
 const key = async (k, type) => { const [kk, code, vk] = KEYS[k]; await b.send("Input.dispatchKeyEvent", { type, key: kk, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk }); };
 const click = async (x, y) => { for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
@@ -41,6 +41,10 @@ try {
       await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: X, y: Y, button: "left", clickCount: 1 }); await b.sleep(250);
     }
     if (a.full) await b.shot(`${out}-full.png`);
+    if (a.drawer) {   // 블록 서랍 하나를 열어 찍는다
+      await b.eval(`(()=>{const t=[...document.querySelectorAll(".blocklyTreeRow, [role=treeitem], .blocklyToolboxCategory, .blocklyTreeLabel")].filter(x=>x.textContent.includes(${JSON.stringify(a.drawer)})).pop();if(t)t.click();return !!t})()`); await b.sleep(1500);
+      await b.shot(`${out}-drawer-${a.drawer}.png`); console.log("drawer", a.drawer);
+    }
     if (a.record) {   // 핵심 장면 녹화: 버튼을 번갈아 누르며 화면을 계속 찍는다 → <out>-<이름>-frames/fNNN.png, frames.json(찍은 시각)
       const r = await simRect(); const fd = `${out}-${a.record}-frames`; mkdirSync(fd, { recursive: true });
       const P = { z: [267, 278], x: [228, 323], ArrowRight: [95, 298], ArrowLeft: [25, 298], ArrowUp: [60, 263], ArrowDown: [60, 333] };
@@ -71,10 +75,12 @@ try {
         if (m) writeFileSync(`${out}-raw${String(i).padStart(2, "0")}.${m[1]}`, Buffer.from(m[2], "base64"));
         if (info && /타일맵/.test(info.meta)) {   // 타일맵은 편집기를 열어 지도 전체를 찍는다
           await b.eval(`[...document.querySelectorAll('.asset-editor-sidebar button, .asset-editor-sidebar .ui.button')].find(x=>x.textContent.includes('편집')).click();1`); await b.sleep(2500);
+          await b.shot(`${out}-editor.png`);
           const u = await b.eval(`(()=>{const c=document.querySelector('canvas.paint-surface.main');return c?c.toDataURL('image/png'):null})()`);
           if (u) writeFileSync(`${out}-tilemap${String(i).padStart(2, "0")}.png`, Buffer.from(u.split(",")[1], "base64"));
           await b.eval(`(()=>{const d=[...document.querySelectorAll('button,.ui.button')].find(x=>/^(완료|Done)$/.test(x.textContent.trim()));if(d)d.click();return !!d})()`); await b.sleep(1500);
         }
+        if (a.assets === "map" && info && /타일맵/.test(info.meta) && existsSync(`${out}-tilemap${String(i).padStart(2, "0")}.png`)) break;   // 지도 하나만
         if (info) { meta.push({ i, meta: info.meta, w: info.w, h: info.h, src: (info.url || "").slice(0, 30) }); }
       }
       writeFileSync(`${out}-assets.json`, JSON.stringify(meta, null, 1));

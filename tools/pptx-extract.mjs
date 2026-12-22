@@ -5,7 +5,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 const [src, out] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 const W = 1280, H = 905, DPR = 2.5;
-const b = await launch({ profile: fileURLToPath(new URL("./.work/profile-pdf2", import.meta.url)), port: 9371, w: W, h: H });
+const b = await launch({ profile: fileURLToPath(new URL("./.work/profile-pdf2" + (process.env.PN || ""), import.meta.url)), port: 9371 + 100 * (+process.env.PN || 0), w: W, h: H });
 const url = "file:///" + src.replace(/\\/g, "/").replace(/^\/?([A-Za-z]):/, "$1:");
 const deck = [];
 try {
@@ -18,7 +18,7 @@ try {
     const sh = await b.eval(`document.getElementById('${id}').scrollHeight+document.querySelector('.top').offsetHeight`);
     await b.send("Emulation.setDeviceMetricsOverride", { width: W, height: Math.max(H, sh + 40), deviceScaleFactor: DPR, mobile: false });
     await b.sleep(400);
-    await b.eval(`(()=>{const s=document.createElement('style');s.textContent='html,body,.deck,.slide,.cd,.an,.nb,.svg,.blk{background:transparent!important;box-shadow:none!important}';document.head.append(s);return 1})()`);
+    await b.eval(`(()=>{const s=document.createElement('style');s.textContent='html,body,.deck,.slide,.cd,.an,.nb,.svg,.blk{background:transparent!important;box-shadow:none!important}.cdg{display:block!important}.okg,.qa[hidden]{display:none!important}';document.head.append(s);return 1})()`);
     await b.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
     await b.waitFor(`Math.abs(document.getElementById('${id}').getBoundingClientRect().left)<2`); await b.sleep(300);
     const info = await b.eval(`(()=>{
@@ -44,11 +44,12 @@ try {
         flush();return {u:u.filter(x=>x.box&&x.box.width>2&&x.box.height>2),notes};};
       const cd=units(S.querySelector('.cd .svg')),an=units(S.querySelector('.an .svg'));
       return {kind:'step',num:S.querySelector('.num').textContent.trim(),part:S.querySelector('.part').textContent.trim(),title:S.querySelector('h2').textContent.trim(),
-        goal,nb,cd,an};})()`);
+        goal,nb,cd,an,okg:(S.querySelector('.okg img')||{}).src||null,quiz:[...S.querySelectorAll('.quiz[data-quiz]')].map(z=>({q:z.querySelector('.qq').textContent.trim(),c:[...z.querySelectorAll('.qc button')].map(x=>({t:x.textContent.trim().replace(/\\s+/g,' '),ok:x.hasAttribute('data-ok')})),a:z.querySelector('.qa').textContent.trim().replace(/\\s+/g,' ')})),quizT:[...S.querySelectorAll('.tbody .quiz')].map(z=>({q:z.querySelector('.qq').textContent.trim(),t:z.querySelector('.qa').textContent.trim().replace(/\\s+/g,' '),a:z.querySelector('.qw').textContent.trim().replace(/\\s+/g,' ')}))};})()`);
     const rec = { id, ...info };
     const snap = async (bx, name) => { await b.shot(`${out}/${name}`, bx); return { img: name, w: bx.width, h: bx.height }; };
     if (info.kind === "pv") { rec.pic = await snap(info.box, `${id}-pv.png`);   // 움직이는 GIF는 파일 그대로 (PowerPoint에서 움직인다)
       rec.gifs = info.gifs.map((g, k) => { const f = `${id}-gif${k}.gif`; writeFileSync(`${out}/${f}`, Buffer.from(g.src.split(",")[1], "base64")); return { img: f, cap: g.cap }; }); }
+    if (info.okg) { rec.okg = `${id}-ok.gif`; writeFileSync(`${out}/${rec.okg}`, Buffer.from(info.okg.split(",")[1], "base64")); }
     if (info.kind === "step") {
       rec.nb = []; for (const [k, x] of info.nb.entries()) rec.nb.push({ ...(await snap(x.box, `${id}-nb${k}.png`)), r: x.r });
       for (const k of ["cd", "an"]) if (info[k]) { const u = []; for (const [j, bx] of info[k].u.entries()) u.push({ ...(await snap(bx.box, `${id}-${k}${j}.png`)), label: bx.label }); rec[k] = { u, notes: info[k].notes }; }

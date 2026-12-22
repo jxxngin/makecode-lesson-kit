@@ -12,7 +12,11 @@ const fill = h => h.replace(/<!--B:([\w-]+)-->/g, (m, id) => get(id)).replace(/<
 const strip = s => s.replace(/<[^>]+>/g, "").trim();
 // 미리보기(게임 화면·나오는 것들): 본문에 <!--PV:키--> 가 있으면 .work/pv/<키>-pv.json (pv-build.py) 을 읽는다
 const PVD = process.env.PV_DIR || ".work/pv";
-const uri = f => `data:image/${/\.gif$/i.test(f) ? "gif" : "png"};base64,` + readFileSync(PVD + "/" + f).toString("base64");
+const uri = f => /\.gif$/i.test(f) && process.env.GIF_HREF ? process.env.GIF_HREF + f : `data:image/${/\.gif$/i.test(f) ? "gif" : "png"};base64,` + readFileSync(PVD + "/" + f).toString("base64");
+// 단계 GIF: STEP_GIF_DIR(기본 .work/stepgif)/<단계id>.gif 가 있으면 블록 만들기 칸 오른쪽에 "이렇게 되면 성공"으로 넣는다.
+// GIF_HREF 가 있으면 그림을 페이지에 넣지 않고 그 경로로 부른다 (아티팩트용: 파일을 따로 올림)
+const SGD = process.env.STEP_GIF_DIR || ".work/stepgif";
+const gifSrc = (dir, f) => process.env.GIF_HREF ? process.env.GIF_HREF + f : "data:image/gif;base64," + readFileSync(dir + "/" + f).toString("base64");
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ── 본문 읽기
@@ -21,6 +25,7 @@ const projects = srcs.map(f => {
   const P = { id: s.match(/<section[^>]*id="([a-z]+\d+)"/)[1], no: strip(s.match(/<span class="no">([\s\S]*?)<\/span>/)[1]),
     name: strip(s.match(/<h2>([\s\S]*?)<\/h2>/)[1]), lead: s.match(/<p class="lead">([\s\S]*?)<\/p>/)[1], steps: [] };
   const pvk = (s.match(/<!--PV:([\w-]+)-->/) || [])[1];
+  P.ch = (s.match(/<!--CH:([^>]*?)-->/) || [])[1] || "";
   P.pv = pvk ? JSON.parse(readFileSync(existsSync(`${PVD}/${pvk}-pv.json`) ? `${PVD}/${pvk}-pv.json` : `${PVD}/${pvk}.json`, "utf8")) : null;
   let part = "";
   const re = /<h3 class="part">([\s\S]*?)<\/h3>(?:\s*<p class="lead">([\s\S]*?)<\/p>)?|<div class="step[^"]*" id="([\w-]+)"><div class="sn">(\d+)<\/div><div>([\s\S]*?)\n <\/div><\/div>/g;
@@ -38,16 +43,20 @@ const projects = srcs.map(f => {
     b = b.replace(/<p class="newb">[\s\S]*?<\/p>/g, "");
     const ans = (b.match(/<details><summary>[^<]*<\/summary><div>([\s\S]*?)<\/div><\/details>/) || [])[1]; b = b.replace(/<details>[\s\S]*?<\/details>/, "");
     const ql = b.match(/^[ \t]*<div class="(?:duo|code real)">.*$/gm) || []; const q = ql.map(l => l.trim()).join("\n") || undefined; for (const l of ql) b = b.replace(l, "");
+ // 퀴즈 칸: <div class="quiz"><p class="qq">질문</p><ol class="qc"><li data-why="…">보기</li><li data-ok>정답</li></ol><p class="qa">까닭</p></div>
+    const quiz = []; b = b.replace(/<div class="quiz">([\s\S]*?)<\/div>/g, (m0, z) => { quiz.push({ q: z.match(/<p class="qq">([\s\S]*?)<\/p>/)[1], c: [...z.matchAll(/<li([^>]*)>([\s\S]*?)<\/li>/g)].map(l => ({ t: l[2], ok: /data-ok/.test(l[1]), why: (l[1].match(/data-why="([^"]*)"/) || [])[1] || "" })), a: z.match(/<p class="qa">([\s\S]*?)<\/p>/)[1] }); return ""; });
     // 물음으로 끝나는 마지막 문단은 '생각해 보기'로
     const ps = [...b.matchAll(/<p>([\s\S]*?)<\/p>/g)]; let think = "";
     const last = ps.filter(p => /\?\s*$/.test(strip(p[1]))).pop();
     
     const qm = t => t.replace(/<b>\?<\/b>/g, '<span class="qm">?</span>');
     plead = "";
-    P.steps.push({ id: m[3], n: m[4], part, h, nb, ex: qm(plead + b.trim()), think: qm(think), q, ans });
+    P.steps.push({ id: m[3], n: m[4], part, h, nb, ex: qm(plead + b.trim()), think: qm(think), q, ans, quiz });
   }
   return P;
 });
+// DUMP=파일 이면 읽은 본문(단계·새 블록·목표·문제/정답 블록)을 JSON으로 저장 (PPT 만들기에 씀)
+if (process.env.DUMP) writeFileSync(process.env.DUMP, JSON.stringify(projects.map(P => ({ ...P, steps: P.steps.map(st => ({ ...st, qh: st.q && fill(st.q), ah: st.ans && fill(st.ans), nb: st.nb.map(x => ({ ...x, svg: chip(x.id) })) })) }))));
 
 // ── 슬라이드 만들기
 const total = projects.reduce((a, p) => a + p.steps.length + 1, 0);
@@ -63,15 +72,18 @@ const slides = projects.map(P => {
   ${body}</div></section>`;
   const fig = ([f, c], cls) => `<figure class="${cls}${/\.gif$/i.test(f) ? " gif" : ""}"><img src="${uri(f)}" alt="${esc(c)}"><figcaption>${esc(c)}</figcaption></figure>`;
   const pv = P.pv ? pvSlide("pv", "완성하면 이런 게임이 돼요", `<div class="pvbody shots">${P.pv.shots.map(x => fig(x, "shot")).join("")}</div>`)
-    + (P.pv.els.length ? pvSlide("el", "게임에 나오는 배경·지도·그림", `<div class="pvbody els">${P.pv.els.map(x => fig(x, "el")).join("")}</div>`) : "") : "";
+    + (P.pv.els.length ? pvSlide("el", "게임을 이루는 배경·타일맵·스프라이트", `<div class="pvbody els">${P.pv.els.map(x => fig(x, "el")).join("")}</div>`) : "") : "";
   return cover + pv + P.steps.map(s => {
     idx++;
     const nb = s.nb.length ? `<div class="nb"><p class="tag">새 블록</p><ul>${s.nb.map(x => `<li><div class="blk">${chip(x.id)}</div><p>${x.d}</p></li>`).join("")}</ul></div>` : "";
-    const ex = `<div class="ex"><p class="tag">목표</p>${s.ex}</div>`;
-    const cd = s.q ? `<div class="cd"><p class="tag">블록 만들기 <span>물음표 칸은 직접 채워요</span></p><div class="svg">${fill(s.q)}</div></div>` : "";
+    const ex = s.ex ? `<div class="ex"><p class="tag">목표</p>${s.ex}</div>` : "";
+    const gf = s.id + ".gif", ok = existsSync(SGD + "/" + gf) ? `<figure class="okg"><img src="${gifSrc(SGD, gf)}" loading="lazy" alt="이 단계까지 만든 게임이 움직이는 모습"><figcaption>이렇게 되면 성공</figcaption></figure>` : "";
+    const N = "①②③④⑤", quiz = (s.quiz || []).map(z => `<div class="quiz" data-quiz><p class="tag">퀴즈 <span>답을 골라 눌러 봐요</span></p><p class="qq">${z.q}</p><div class="qc">${z.c.map((c, i) => `<button type="button"${c.ok ? " data-ok" : ""}${c.why ? ` data-why="${c.why}"` : ""}><b>${N[i]}</b> ${c.t}</button>`).join("")}</div><p class="qr" aria-live="polite" hidden></p><button type="button" class="qs">답 보기</button><p class="qa" hidden><b>정답 ${N[z.c.findIndex(c => c.ok)]}</b> ${z.a}</p></div>`).join("");
+    const quizT = (s.quiz || []).map(z => `<div class="quiz"><p class="tag">퀴즈 정답</p><p class="qq">${z.q}</p><p class="qa"><b>${N[z.c.findIndex(c => c.ok)]} ${z.c.find(c => c.ok).t}</b></p><p class="qw">${z.a}</p></div>`).join("");
+    const cd = s.q ? `<div class="cd"><p class="tag">블록 만들기 <span>물음표 칸은 직접 채워요</span></p>${ok ? `<div class="cdg"><div class="svg">${fill(s.q)}</div>${ok}</div>` : `<div class="svg">${fill(s.q)}</div>`}</div>` : ok;
     const an = s.ans ? `<div class="an"><p class="tag">정답 코드</p><div class="svg">${fill(s.ans)}</div></div>` : "";
-    const stu = `<div class="body${s.q ? "" : " nocode"}"><div class="read">${ex}${nb}</div>${cd}</div>`;
-    const tea = s.ans ? `<div class="tbody">${an}</div>` : `<div class="tbody">${ex}</div>`;
+    const stu = `<div class="body${s.q ? "" : " nocode"}"><div class="read">${ex}${nb}</div>${quiz}${cd}</div>`;
+    const tea = s.ans ? `<div class="tbody">${quizT}${an}</div>` : `<div class="tbody">${ex}${quizT}</div>`;
     const inner = MODE === "student" ? stu : MODE === "teacher" ? tea : stu + tea;
     return `<section class="slide" id="${s.id}" data-p="${P.id}" aria-label="${P.no} ${s.n}단계"><div class="inner">
   <header class="shead"><span class="num">${s.n}</span><div><p class="part">${P.no} · ${s.part}</p><h2>${s.h}</h2></div></header>
@@ -81,10 +93,12 @@ const slides = projects.map(P => {
 
 const draftBar = "";
 let si = 0;
-const sideList = projects.map(P => { const c = si++; si += P.pv ? (P.pv.els.length ? 2 : 1) : 0;
+const sideItems = projects.map(P => { const c = si++; si += P.pv ? (P.pv.els.length ? 2 : 1) : 0;
   const parts = [...new Set(P.steps.map(st => st.part))];
   return `<li class="sp"><a href="#${P.id}" data-i="${c}"><span class="pn">${P.no}</span>${P.name}</a>${parts.map(pt =>
-    `${parts.length > 1 ? `<p class="spart">${pt}</p>` : ""}<ol>${P.steps.filter(st => st.part === pt).map(st => `<li><a href="#${st.id}" data-i="${si++}" aria-label="${P.no} ${pt} ${st.n}단계: ${st.h}" title="${st.h}">${st.n}</a></li>`).join("")}</ol>`).join("")}</li>`; }).join("");
+    `${parts.length > 1 ? `<p class="spart">${pt}</p>` : ""}<ol>${P.steps.filter(st => st.part === pt).map(st => `<li><a href="#${st.id}" data-i="${si++}" aria-label="${P.no} ${pt} ${st.n}단계: ${st.h}" title="${st.h}">${st.n}</a></li>`).join("")}</ol>`).join("")}</li>`; });
+const chs = [...new Set(projects.map(P => P.ch))];
+const sideList = chs.length < 2 ? sideItems.join("") : chs.map(c => `<li class="chg"><details><summary>${c}</summary><ul>${projects.map((P, i) => P.ch === c ? sideItems[i] : "").join("")}</ul></details></li>`).join("");
 const desc = `마이크로비트 MakeCode 블록 코딩 수업 교안을 한 화면에 한 단계씩 넘겨 보는 슬라이드입니다. 단계마다 목표, 새 블록 설명, 빈칸이 있는 블록 그림이 나오고 키보드 화살표로 넘깁니다. ${MODE === "teacher" ? "선생님용으로 단계별 정답 코드만 보여 줍니다." : "학생이 따라 만드는 코딩 학습지 형태입니다."}`;
 
 const html = `<!DOCTYPE html>
@@ -147,7 +161,7 @@ button{font:inherit}
 kbd{font:inherit;font-weight:800;border:2px solid var(--line);border-radius:6px;padding:0 8px}
 /* 단계 머리 */
 .shead{display:flex;gap:16px;align-items:center;margin-bottom:20px}
-.num{flex:none;width:64px;height:64px;border-radius:50%;background:var(--red);color:#fff;font-family:"Do Hyeon",sans-serif;font-size:36px;display:flex;align-items:center;justify-content:center}
+.num{flex:none;width:48px;height:48px;border-radius:50%;background:var(--red);color:#fff;font-family:"Do Hyeon",sans-serif;font-size:26px;display:flex;align-items:center;justify-content:center}
 .part{margin:0;font-size:15px;font-weight:700;color:var(--soft)}
 .shead h2{font-size:clamp(26px,3.2vw,38px);margin-top:2px}
 .tag{margin:0 0 10px;font-family:"Do Hyeon",sans-serif;font-size:21px}
@@ -162,7 +176,7 @@ kbd{font:inherit;font-weight:800;border:2px solid var(--line);border-radius:6px;
 .ex b{background:linear-gradient(transparent 55%,light-dark(#ffe27a,#6b5a20) 55%);padding:0 2px;font-weight:800}
 .ex>ul{list-style:none;padding:0;margin:12px 0 0;counter-reset:m}
 .ex>ul>li{counter-increment:m;position:relative;margin:10px 0 0;padding:12px 14px 12px 60px;background:var(--bg);border:2px solid light-dark(#f1dc8a,#5a4c1c);border-radius:14px;font-size:20px;line-height:1.5}
-.ex>ul>li::before{content:counter(m);position:absolute;left:14px;top:10px;width:34px;height:34px;border-radius:50%;background:var(--red);color:#fff;font-family:"Do Hyeon",sans-serif;font-size:21px;display:flex;align-items:center;justify-content:center}
+.ex>ul>li::before{content:counter(m);position:absolute;left:14px;top:10px;width:34px;height:34px;border-radius:50%;background:var(--mint);color:#fff;font-family:"Do Hyeon",sans-serif;font-size:21px;display:flex;align-items:center;justify-content:center}
 .ex li ul{list-style:none;margin:8px 0 0;padding:0}
 .ex li li{position:relative;padding:4px 0 4px 26px;font-size:18px}
 .ex li li::before{content:"";position:absolute;left:4px;top:.5em;width:12px;height:12px;border-left:3px solid var(--mint);border-bottom:3px solid var(--mint);border-radius:0 0 0 4px}
@@ -190,6 +204,24 @@ kbd{font:inherit;font-weight:800;border:2px solid var(--line);border-radius:6px;
 .nb li:first-child{border-top:0;padding-top:0}
 .nb li p{margin:6px 0 0;font-size:16px;line-height:1.55}
 .nb .blk svg{zoom:.85}
+/* 단계 GIF: 블록 오른쪽 */
+.cdg{display:grid;grid-template-columns:minmax(0,1fr) 291px;gap:18px;align-items:start}
+.okg{margin:0;background:var(--bg);border:2px solid var(--mint);border-radius:14px;padding:8px;text-align:center;width:100%;max-width:311px}
+.okg img{display:block;width:100%;height:auto;border-radius:6px;image-rendering:pixelated}
+.okg figcaption{margin-top:6px;font-family:"Do Hyeon",sans-serif;font-size:19px;color:var(--mint)}
+.read+.okg,.quiz+.okg{margin-top:18px}
+@media(max-width:860px){.cdg{grid-template-columns:1fr}}
+/* 퀴즈 칸 */
+.quiz{margin-top:18px;border:3px dashed var(--mint);border-radius:18px;padding:16px 18px;background:light-dark(#eefaf8,#142523)}
+.quiz .tag{color:var(--mint)}.quiz .qq{font-size:22px;font-weight:800;margin:0;line-height:1.45}
+.qc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin-top:12px}
+.quiz button{color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:10px 14px;min-height:50px;text-align:left;font-size:19px;cursor:pointer}
+.quiz button:hover{border-color:var(--mint)}.quiz button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.quiz .qc button b{color:var(--mint)}.quiz button.y{background:var(--mint);border-color:var(--mint);color:#fff}.quiz button.y b{color:#fff}.quiz button.n{border-color:var(--redk);color:var(--redk)}
+.quiz .qr{font-weight:800;font-size:18px}.quiz .qs{margin-top:12px;min-height:44px;font-size:16px;font-weight:700;border-radius:999px;padding:6px 18px}
+.quiz .qa{font-size:18px;background:var(--bg);border-radius:12px;padding:10px 14px;margin-top:12px}.quiz .qa b{color:var(--mint)}
+.tbody .quiz{margin:0 0 18px;max-width:1000px}.tbody .ex+.quiz{margin-top:18px}
+[hidden]{display:none!important}
 /* 미리보기: 게임 화면과 나오는 것들 */
 .pvbody{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end}
 .pvbody figure{margin:0;background:var(--card);border-radius:16px;padding:12px 12px 10px;text-align:center;max-width:100%}
@@ -199,7 +231,7 @@ kbd{font:inherit;font-weight:800;border:2px solid var(--line);border-radius:6px;
 .els figure{background-image:linear-gradient(45deg,light-dark(#e9e9ef,#2a2a33) 25%,transparent 25%,transparent 75%,light-dark(#e9e9ef,#2a2a33) 75%),linear-gradient(45deg,light-dark(#e9e9ef,#2a2a33) 25%,transparent 25%,transparent 75%,light-dark(#e9e9ef,#2a2a33) 75%);background-size:16px 16px;background-position:0 0,8px 8px;background-color:var(--card)}
 .els img{max-height:190px;width:auto}
 .els figcaption{background:var(--bg);border-radius:8px;padding:2px 8px;display:inline-block}
-.pv .num{font-size:26px}
+.pv .num{font-size:20px}
 /* 보기: 학생용은 정답 없음, 선생님용은 정답 코드만 */
 [data-mode=student] .tbody{display:none}
 [data-mode=teacher] .body{display:none!important}
@@ -221,6 +253,7 @@ kbd{font:inherit;font-weight:800;border:2px solid var(--line);border-radius:6px;
 .shd button{border:0;background:rgba(0,0,0,.2);color:#fff;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer}
 .side ul,.side ol{list-style:none;margin:0;padding:0}
 .sp{padding:14px 12px 4px}
+.chg summary{cursor:pointer;font-family:"Do Hyeon",sans-serif;font-size:21px;padding:14px 18px;border-bottom:1px solid var(--line);list-style-position:inside}.chg summary:hover{background:var(--card)}.chg summary:focus-visible{outline:3px solid var(--yel);outline-offset:-3px}.chg details[open]>summary{background:var(--ytint)}
 .sp>a{display:block;text-decoration:none;color:var(--ink);font-family:"Do Hyeon",sans-serif;font-size:21px;padding:6px 8px;border-radius:10px}
 .sp .pn{display:block;font-family:"Noto Sans KR",sans-serif;font-size:13px;font-weight:700;color:var(--redk)}
 .side ol{display:flex;flex-wrap:wrap;gap:6px;padding:6px 4px 4px}
@@ -275,7 +308,7 @@ let sx=null,sy=0;deck.addEventListener('pointerdown',e=>{if(e.pointerType!=='mou
 deck.addEventListener('pointerup',e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)go(cur+(dx<0?1:-1));});
 prev.addEventListener('click',()=>go(cur-1));next.addEventListener('click',()=>go(cur+1));
 function openSide(on){side.hidden=!on;shade.hidden=!on;menu.setAttribute('aria-expanded',on);
-  if(on){const a=links.find(a=>+a.dataset.i===cur);if(a)a.scrollIntoView({block:'center'});(a||side).focus?.();}else menu.focus();}
+  if(on){const a=links.find(a=>+a.dataset.i===cur)||links.filter(a=>+a.dataset.i<=cur).pop();side.querySelectorAll('.chg details').forEach(d=>d.open=!!a&&d.contains(a));if(a)a.scrollIntoView({block:'center'});(a||side).focus?.();}else menu.focus();}
 menu.addEventListener('click',()=>openSide(side.hidden));shade.addEventListener('click',()=>openSide(false));
 document.getElementById('sclose').addEventListener('click',()=>openSide(false));
 side.addEventListener('click',e=>{const a=e.target.closest('a[data-i]');if(!a)return;e.preventDefault();go(+a.dataset.i,true);openSide(false);});
@@ -291,6 +324,10 @@ for(const b of document.querySelectorAll('.sw button')){
 function sync(){for(const b of document.querySelectorAll('.sw button'))b.setAttribute('aria-pressed',root.dataset[b.dataset.k]===b.dataset.v?'true':'false');}
 
 const h0=location.hash.slice(1);sync();{const i=slides.findIndex(s=>s.id===h0);go(i>0?i:0,true);}
+// 퀴즈: 보기를 누르면 맞았는지, 답 보기를 누르면 까닭
+for(const z of document.querySelectorAll('[data-quiz]')){const r=z.querySelector('.qr'),a=z.querySelector('.qa'),s=z.querySelector('.qs');
+  z.addEventListener('click',e=>{const c=e.target.closest('.qc button');if(c){const ok=c.hasAttribute('data-ok');z.querySelectorAll('.qc button').forEach(x=>{if(x!==c||ok)x.classList.remove('n','y')});c.classList.add(ok?'y':'n');r.hidden=false;r.textContent=ok?'맞아요!':'다시 생각해 봐요. '+(c.dataset.why||'');if(ok)a.hidden=false;}
+    if(e.target===s){a.hidden=!a.hidden;s.textContent=a.hidden?'답 보기':'답 숨기기';}});}
 // 선생님용: 제목을 2초 안에 5번 누르거나 키보드로 teacher 를 치면 켜진다 (저장하지 않음)
 const tback=document.getElementById('tback');
 if(tback){const setT=on=>{root.dataset.mode=on?'teacher':'student';tback.hidden=!on;};

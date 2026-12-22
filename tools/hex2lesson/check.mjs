@@ -24,6 +24,7 @@ for (const s of L.steps) {
   if ((s.newBlocks || []).length > 3) W(`${t}: 새 블록이 ${s.newBlocks.length}개예요. 3개 이하로.`);
   for (const b of s.newBlocks || []) if (!/블록이에요\.$|이에요\.$|예요\.$/.test(b.d)) W(`${t}: 새 블록 설명 "${b.d}"는 "~하는 블록이에요."로 끝나야 해요.`);
   if (!s.final && !(s.adds || []).length) W(`${t}: 이 단계에서 더하는 블록(adds)이 없어요. 생각해 보기 단계라면 ask를 써요.`);
+  for (const z of s.quiz ? [].concat(s.quiz) : []) if (!z.q || !z.why || !(z.choices || []).length || !(z.answer >= 1 && z.answer <= z.choices.length)) E(`${t}: 퀴즈에는 q, choices, answer(1부터), why가 모두 있어야 해요.`);
   const lv = Object.values(s.levels || {});
   if (lv.some(v => ![0, 1, 2].includes(v))) E(`${t}: 공개도(levels)는 0, 1, 2만 써요.`);
 }

@@ -71,8 +71,9 @@ function prelude(code) {
 }
 
 // ── 단계마다 블록 그림 스펙
-const PKG = "radio,arcade-text=github:microsoft/arcade-text#v1.3.0,carnival=github:microsoft/arcade-carnival#v0.0.7,tilemaps=github:microsoft/pxt-tilemaps#v1.12.0";
-const deps = Object.entries(JSON.parse(readFileSync(join(proj, "pxt.json"), "utf8")).dependencies || {}).filter(([k, v]) => k !== "device" && /^github:|^pkg:/.test(v)).map(([k, v]) => `${k}=${v}`);
+// 예제가 쓰는 확장만 싣는다: arcade-text·carnival·tilemaps·상태 바를 한꺼번에 실으면 상태 바 블록이 회색 글자로 나온다
+const PKG = "radio,tilemaps=github:microsoft/pxt-tilemaps#v1.12.0";
+const deps = Object.entries(JSON.parse(readFileSync(join(proj, "pxt.json"), "utf8")).dependencies || {}).filter(([k, v]) => k !== "device" && k !== "tilemaps" && /^github:|^pkg:/.test(v)).map(([k, v]) => `${k}=${v}`);
 const assets = {}; for (const f of readdirSync(proj)) if (/\.g\.(jres|ts)$/.test(f)) assets[f] = readFileSync(join(proj, f), "utf8");
 const S = [];
 const spec = (id, code, extra = {}) => { S.push({ id, code: prelude(code), ...extra, opts: { assets, package: [PKG, ...deps].join(","), ...(extra.opts || {}) } }); return id; };
@@ -135,6 +136,7 @@ for (const { step, qs, as, chips } of html) {
   for (const g of lead) src += `  <p>${inline(g.replace(/:$/, ""))}</p>\n`;
   if (items.length) src += `  <ul class="say">${items.map(g => `<li>${inline(g)}</li>`).join("")}</ul>\n`;
   if (step.ask) src += `  <p>${inline(step.ask)}</p>\n`;
+  for (const z of step.quiz ? [].concat(step.quiz) : []) src += `  <div class="quiz"><p class="qq">${inline(z.q)}</p><ol class="qc">${z.choices.map((c, i) => `<li${i === z.answer - 1 ? " data-ok" : z.hints && z.hints[i] ? ` data-why="${esc(z.hints[i]).replace(/"/g, "&quot;")}"` : ""}>${inline(c)}</li>`).join("")}</ol><p class="qa">${inline(z.why)}</p></div>\n`;
   for (const q of qs) src += `  <div class="code real"><!--B:${q}--></div>\n`;
   const an = (step.answerNote ? inline(step.answerNote) : "") + as.map(a => `<div class="code real"><!--B:${a}--></div>`).join("");
   if (an) src += `  <details><summary>정답</summary><div>${an}</div></details>\n`;
@@ -147,7 +149,7 @@ if (only === "blocks") process.exit(0);
 
 // ── 슬라이드 페이지 (학생·선생님·확인용)
 const title = `${L.no ? L.no + " — " : ""}${L.title}`;
-const env = mode => ({ env: { ...process.env, MODE: mode, MC_URL: "https://arcade.makecode.com/?lang=ko", PV_DIR: join(dir, "pv") }, stdio: "pipe" });
+const env = mode => ({ env: { ...process.env, MODE: mode, MC_URL: "https://arcade.makecode.com/?lang=ko", PV_DIR: join(dir, "pv"), STEP_GIF_DIR: join(dir, "stepgif") }, stdio: "pipe" });
 const B = join(dir, "blocks.json");
 run("node", ["slides.mjs", join(dir, "student.html"), title, B, join(dir, "src.html")], env("student"));
 run("node", ["slides.mjs", join(dir, "teacher.html"), title + " — 선생님용", B, join(dir, "src.html")], env("teacher"));
