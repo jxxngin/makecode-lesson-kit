@@ -70,7 +70,6 @@ node hex2lesson/make.mjs D:\예제\강아지와-음식들.hex ..\lessons\dog --n
 | `n`, `title`, `part` | 번호, 제목, 묶음 이름(없으면 기본) |
 | `goals[]` | 목표 줄. `:`로 끝나는 줄은 머리 문장, `<b>값</b>`은 굵게 |
 | `note`, `ask`, `answerNote` | 설명 한 줄, 생각해 보기 질문, 질문의 답(선생님용) |
-| `quiz` | 꼭 짚을 질문: `{"q":"질문?","choices":["보기","보기"],"answer":2,"why":"까닭","hints":["틀린 보기를 눌렀을 때"]}`. `answer`는 1부터. 웹 페이지에만 나와요. PPT에도 넣으려면 환경변수 `PPT_QUIZ=1`로 만들어요(문제 장 다음에 답 장) |
 | `gif` | "이렇게 되면 성공" GIF 바꾸기: `false`(찍지 않음) 또는 `{"inputs":["ArrowRight","z"],"ms":5000,"tail":"녹화할 때만 덧붙일 코드"}` |
 | `newBlocks[]` | 새 블록 칸: `key`, `d`(설명), `code`(그림으로 그릴 코드), `qimg`(그림 칸을 물음표로) |
 | `adds[]` | 이 단계에서 더하는 블록: `start:N`(시작하면 N번째), `ev:N`(N번째 이벤트) |

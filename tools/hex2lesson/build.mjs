@@ -136,7 +136,6 @@ for (const { step, qs, as, chips } of html) {
   for (const g of lead) src += `  <p>${inline(g.replace(/:$/, ""))}</p>\n`;
   if (items.length) src += `  <ul class="say">${items.map(g => `<li>${inline(g)}</li>`).join("")}</ul>\n`;
   if (step.ask) src += `  <p>${inline(step.ask)}</p>\n`;
-  for (const z of step.quiz ? [].concat(step.quiz) : []) src += `  <div class="quiz"><p class="qq">${inline(z.q)}</p><ol class="qc">${z.choices.map((c, i) => `<li${i === z.answer - 1 ? " data-ok" : z.hints && z.hints[i] ? ` data-why="${esc(z.hints[i]).replace(/"/g, "&quot;")}"` : ""}>${inline(c)}</li>`).join("")}</ol><p class="qa">${inline(z.why)}</p></div>\n`;
   for (const q of qs) src += `  <div class="code real"><!--B:${q}--></div>\n`;
   const an = (step.answerNote ? inline(step.answerNote) : "") + as.map(a => `<div class="code real"><!--B:${a}--></div>`).join("");
   if (an) src += `  <details><summary>정답</summary><div>${an}</div></details>\n`;
