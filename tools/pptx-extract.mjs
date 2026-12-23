@@ -18,7 +18,7 @@ try {
     const sh = await b.eval(`document.getElementById('${id}').scrollHeight+document.querySelector('.top').offsetHeight`);
     await b.send("Emulation.setDeviceMetricsOverride", { width: W, height: Math.max(H, sh + 40), deviceScaleFactor: DPR, mobile: false });
     await b.sleep(400);
-    await b.eval(`(()=>{const s=document.createElement('style');s.textContent='html,body,.deck,.slide,.cd,.an,.nb,.svg,.blk{background:transparent!important;box-shadow:none!important}.cdg{display:block!important}.okg,.qa[hidden]{display:none!important}';document.head.append(s);return 1})()`);
+    await b.eval(`(()=>{const s=document.createElement('style');s.textContent='html,body,.deck,.slide,.cd,.an,.nb,.svg,.blk{background:transparent!important;box-shadow:none!important}.svg .duo{display:block!important}.svg .duo>div+div{margin-top:16px}.okg,.qa[hidden]{display:none!important}';document.head.append(s);return 1})()`);
     await b.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
     await b.waitFor(`Math.abs(document.getElementById('${id}').getBoundingClientRect().left)<2`); await b.sleep(300);
     const info = await b.eval(`(()=>{
@@ -30,7 +30,7 @@ try {
       if(S.classList.contains('cover')){return {kind:'cover',pno:S.querySelector('.pno').textContent.trim(),title:S.querySelector('h1').textContent.trim(),lead:runs(S.querySelector('.plead')),
         toc:[...S.querySelectorAll('.toc li')].map(li=>({n:li.querySelector('b').textContent.trim(),t:li.querySelector('span').textContent.trim()}))};}
       const ex=S.querySelector('.ex');const goal=[];
-      if(ex)for(const c of ex.children){if(c.classList.contains('tag'))continue;
+      if(ex)for(const c of ex.children){if(c.classList.contains('tag')||c.classList.contains('okg'))continue;
         if(c.tagName==='UL'){for(const li of c.children){goal.push({k:'li',r:runs(li)});for(const s of li.querySelectorAll(':scope>ul>li'))goal.push({k:'sub',r:runs(s)});}}
         else goal.push({k:c.classList.contains('duoh')?'h':'p',r:runs(c)});}
       const nb=[...S.querySelectorAll('.nb li')].map(li=>({box:box(li.querySelector('.blk svg')||li.querySelector('.blk')),r:runs(li.querySelector('p'))}));

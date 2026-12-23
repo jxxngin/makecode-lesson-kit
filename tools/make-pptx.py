@@ -23,6 +23,8 @@ SW, SH = 13.333, 7.5
 PX = SW / 1280                     # CSS px 하나의 인치
 M, TOP = 52 * PX, 30 * PX          # 옆 여백, 위 여백
 BASE, NBMAX, MINS = 1 / 62, 1 / 85, 1 / 105   # 블록 그림: CSS px당 인치 (최대 / 새 블록 칸 최대 / 이보다 작아지면 나눔)
+QUIZ = bool(os.environ.get('PPT_QUIZ'))   # PPT에는 퀴즈를 넣지 않는다(웹에만). 넣으려면 PPT_QUIZ=1
+FITS = 1 / 100                     # 목표와 한 장에 넣을 때 블록이 이보다 작아지면 제작하기를 다음 장으로
 TALL = 1 / 80                      # 블록 하나가 이보다 작아지면 그 블록을 잘라 여러 장에
 
 rgb = lambda h: RGBColor.from_string(h.lstrip('#'))
@@ -150,13 +152,18 @@ def goal_items(goal):
         else: items.append((g['k'], g['r']))
     return items
 
-def goal_panel(sl, x, y, w, goal, pt=15, h=None):
-    """목표 칸을 그린다(sl이 None이면 높이만 잰다). 높이를 돌려준다."""
-    px, py = 18 * PX, 16 * PX; iw = w - 2 * px
+def gif_h(name, w):
+    w0, h0 = Image.open(os.path.join(D, name)).size; return (w - 0.2) * h0 / w0 + 0.5
+
+def goal_panel(sl, x, y, w, goal, pt=15, h=None, gif=None, gifw=0):
+    """목표 칸을 그린다(sl이 None이면 높이만 잰다). gif가 있으면 칸 안 왼쪽에 놓고 글은 그 오른쪽에. 높이를 돌려준다."""
+    px, py = 18 * PX, 16 * PX; x0, w0 = x, w
+    if gif: x = x0 + gifw + 20 * PX; w = w0 - gifw - 20 * PX
+    iw = w - 2 * px
     parts, cy, n, f = [], y + py + 0.38, 0, pt / 15   # f: 글이 작아지면 카드도 같이 줄인다
     for it in goal_items(goal):
         if it[0] == 'li':
-            n += 1; tw = iw - 60 * PX - 14 * PX
+            n += 1; tw = iw - 60 * PX * f - 14 * PX
             paras = [runs_of(it[1], pt)] + [[('└ ', {'color': MINT, 'b': True, 'pt': pt - 2})] + runs_of(s, pt - 2) for s in it[2]]
             th = text_h(paras, tw, pt); ch = max(th + 20 * PX * f, 44 * PX * f)
             parts.append(('li', cy + 9 * PX * f, ch, paras, n, tw)); cy += 9 * PX * f + ch
@@ -164,42 +171,47 @@ def goal_panel(sl, x, y, w, goal, pt=15, h=None):
             paras = [[(t, dict(o, font=HEAD, b=False, pt=pt - 1)) for t, o in runs_of(it[1], pt, hl=False)]] if it[0] == 'h' else [runs_of(it[1], pt)]
             gap = 12 * PX if it[0] == 'h' and parts else (8 * PX if parts else 0)
             th = text_h(paras, iw, pt); parts.append(('p', cy + gap, th, paras)); cy += gap + th
-    total = max(cy + py - y, h or 0)
+    total = max(cy + py - y, h or 0, gif_h(gif, gifw) + 2 * py if gif else 0)
     if sl is None: return total
-    box(sl, x, y + 4 * PX, w, total, YSHADOW)                 # 아래로 깔린 진한 노랑(그림자 대신)
-    box(sl, x, y, w, total, YTINT, YEL, 2.25)
+    box(sl, x0, y + 4 * PX, w0, total, YSHADOW)                 # 아래로 깔린 진한 노랑(그림자 대신)
+    box(sl, x0, y, w0, total, YTINT, YEL, 2.25)
+    if gif: ok_gif(sl, gif, x0 + py, y + py, gifw)
     tag(sl, x + px, y + py - 0.02, iw, '목표')
     for p in parts:
         if p[0] == 'li':
             _, yy, ch, paras, num, tw = p
             box(sl, x + px, yy, iw, ch, '#ffffff', ITEM_LN, 1.5, r=14)
-            d = 34 * PX * f; circle(sl, x + px + 14 * PX, yy + (ch - d) / 2 if ch < 60 * PX * f else yy + 10 * PX * f, d, str(num), 16 * f, MINT)
-            text(sl, x + px + 60 * PX, yy + 10 * PX * f, tw, ch - 18 * PX * f, paras, pt=pt, anchor=MSO_ANCHOR.MIDDLE if ch < 60 * PX * f else MSO_ANCHOR.TOP)
+            d = 34 * PX * f; circle(sl, x + px + 14 * PX * f, yy + (ch - d) / 2 if ch < 60 * PX * f else yy + 10 * PX * f, d, str(num), 16 * f, MINT)
+            text(sl, x + px + 60 * PX * f, yy + 10 * PX * f, tw, ch - 18 * PX * f, paras, pt=pt, anchor=MSO_ANCHOR.MIDDLE if ch < 60 * PX * f else MSO_ANCHOR.TOP)
         else:
             _, yy, th, paras = p
             text(sl, x + px, yy, iw, th, paras, pt=pt)
     return total
 
 # ---------- 새 블록 칸 ----------
-NBPT = 13
-def nb_panel(sl, x, y, w, nb, h=None):
-    pad = 16 * PX; iw = w - 2 * pad; cy = y + pad + 0.4; rows = []
-    for i, it in enumerate(nb):
-        if i: cy += 10 * PX
-        cw, ch = img_css(it['img'], it['w']); s = min(NBMAX, iw / cw, 1.8 / ch); ih = ch * s
-        paras = [runs_of(it['r'], NBPT, hl=False)]; th = text_h(paras, iw, NBPT)
-        rows.append((cy, ih, th, paras, it, i)); cy += ih + 6 * PX + th + 10 * PX
-    total = max(cy + pad - 10 * PX - y, h or 0)
+NBPT, NBCAP = 13, 1 / 78
+def nb_panel(sl, x, y, w, nb, k=1.0, cols=False):
+    """새 블록 칸: 블록과 설명을 왼쪽부터 나란히, 넘치면 다음 줄로 (sl이 None이면 높이만). cols면 칸을 똑같이 나눠 모두 한 줄에"""
+    pad = 16 * PX; iw = w - 2 * pad; pt = NBPT * k; colw = (iw - 0.4 * (len(nb) - 1)) / max(len(nb), 1) if cols else iw
+    for q in (1, 0.9, 0.8, 0.72, 1):   # 두세 개는 조금 줄여서라도 한 줄에 나란히. 그래도 안 되면 제 크기로 여러 줄
+        cap = NBCAP * k * q; cx, cy, rowh, rows = 0, y + pad + 0.36, 0, []
+        for it in nb:
+            cw, ch = img_css(it['img'], it['w']); s = min(cap, colw / cw, 1.8 / ch); w1, h1 = cw * s, ch * s
+            paras = [runs_of(it['r'], pt, hl=False)]; tw = min(iw, max(w1, min(wlen(''.join(t for t, _ in paras[0])) * pt / 72 * 1.06 + 0.05, 5.6)))
+            if cols: tw = colw
+            th = text_h(paras, tw, pt)
+            if cx > 0 and cx + tw > iw + 1e-6: cx = 0; cy += rowh + 0.14; rowh = 0
+            rows.append((cx, cy, tw, h1, th, paras, it)); cx += tw + 0.4; rowh = max(rowh, h1 + 0.07 + th)
+        if cy == y + pad + 0.36: break
+    total = cy + rowh + pad * 0.8 - y
     if sl is None: return total
-    box(sl, x, y, w, total, CARD)
-    tag(sl, x + pad, y + pad - 0.02, iw, '새 블록')
-    for (ry, ih, th, paras, it, i) in rows:
-        if i: ln = sl.shapes.add_connector(1, Inches(x + pad), Inches(ry - 5 * PX), Inches(x + w - pad), Inches(ry - 5 * PX)); ln.line.color.rgb = rgb('#d4d6de'); ln.line.width = Pt(1); ln.line.dash_style = MSO_LINE_DASH_STYLE.DASH
-        pic(sl, it['img'], it['w'], x + pad, ry + 4 * PX, iw, 1.8, cap=NBMAX)
-        text(sl, x + pad, ry + ih + 10 * PX, iw, th, paras, pt=NBPT, color='#33333d')
+    box(sl, x, y, w, total, CARD); tag(sl, x + pad, y + pad - 0.02, iw, '새 블록')
+    for rx, ry, tw, h1, th, paras, it in rows:
+        pic(sl, it['img'], it['w'], x + pad + rx, ry, colw, 1.8, cap=cap)
+        text(sl, x + pad + rx, ry + h1 + 0.07, tw, th, paras, pt=pt, color='#33333d')
     return total
 
-# ---------- 블록 만들기 / 정답 칸 ----------
+# ---------- 제작하기 / 정답 칸 ----------
 LBL = 13
 def lab_h(u): return (len(u['label'].split('\n')) * LBL * 1.4 / 72 + 0.06) if u.get('label') else 0
 def sizes(us): return [img_css(u['img'], u['w']) for u in us]
@@ -260,7 +272,7 @@ def quiz_slide(r, q, choices, answer):
         text(sl, M + 0.55, y, W_ - 1.1, h, [[(c['t'], {'b': on})]], pt=18, color='#ffffff' if on else INK, anchor=MSO_ANCHOR.MIDDLE); y += h + 0.12
     if answer: text(sl, M + 0.3, y + 0.05, W_ - 0.6, 0.8, [[(answer, {})]], pt=17)
 
-def code_slides(r, im, label, sub, color, first_sl, cy, gif=None):
+def code_slides(r, im, label, sub, color, first_sl, cy):
     """블록 칸을 넣는다. first_sl의 cy 아래에 넣어 보고, 작으면 새 장(들)에 나눈다."""
     W_ = SW - 2 * M; aw = W_ - 2 * CPAD; bottom = SH - 0.3
     y0 = TOP + 64 * PX + 20 * PX
@@ -275,25 +287,10 @@ def code_slides(r, im, label, sub, color, first_sl, cy, gif=None):
     im = {'u': us0, 'notes': im['notes']}
     us = sizes(im['u']); labs = [lab_h(u) for u in im['u']]
     split = any(u.get('piece') for u in im['u'])   # 자른 블록이 있으면 조각마다 따로 한 장
-    if gif and first_sl is not None:   # 블록 오른쪽에 GIF: 첫 장 → 목표 아래 빈 곳 → 블록 장 순서로 자리를 찾는다
-        gw = GIFW + 0.2; p = os.path.join(D, gif); w0, h0 = Image.open(p).size; gh = (GIFW - 0.2) * h0 / w0 + 0.5
-        def beside(sl, top, s, pos):
-            box(sl, M, top, W_, bottom - top, CODE); code_panel(sl, M, top, W_ - gw, bottom - top, im, label, sub, color, s, pos)
-            ok_gif(sl, gif, M + W_ - GIFW - 0.15, top + min(0.15, max(0, (bottom - top - gh) / 2)))
-        if not split and bottom - cy >= gh + 0.1:
-            s, pos = best_scale(us, aw - gw, bottom - cy - CTOP - CPAD - nh, labs=labs)
-            if s and s >= MINS: beside(first_sl, cy, s, pos); return
-        if bottom - cy >= gh: ok_gif(first_sl, gif, M + (W_ - GIFW) / 2, cy); first_sl = None
-        elif not split:
-            s, pos = best_scale(us, aw - gw, ah, labs=labs)
-            if s and s >= MINS * 0.8:
-                sl = prs.slides.add_slide(BLANK); header(sl, r); beside(sl, y0, s, pos); return
-            fw = min(GIFW, (bottom - cy - 0.5) * w0 / h0 + 0.2)
-            if fw >= 1.5: ok_gif(first_sl, gif, M + (W_ - fw) / 2, cy, fw); first_sl = None
     if first_sl is not None and not split:
         s, pos = best_scale(us, aw, bottom - cy - CTOP - CPAD - nh, labs=labs)
         if s and s >= MINS: code_panel(first_sl, M, cy, W_, bottom - cy, im, label, sub, color, s, pos); return
-    s, pos = best_scale(us, aw, ah, labs=labs)
+    s, pos = best_scale(us, aw, ah, 1 / 50, labs=labs)   # 한 장을 혼자 쓰면 조금 더 크게
     if s and s >= MINS and not split:
         sl = prs.slides.add_slide(BLANK); header(sl, r); code_panel(sl, M, y0, W_, bottom - y0, im, label, sub, color, s, pos); return
     # 한 장에도 작으면 블록 묶음을 여러 장으로 나눈다
@@ -321,6 +318,7 @@ def cover(r):
     p = tf.paragraphs[0]; p.alignment = PP_ALIGN.CENTER; style_run(p.add_run(), r['pno'], {}, 15, '#ffffff', False, HEAD)
     title = r['title'] + (' — 선생님용' if MODE == 'teacher' else '')
     tpt = 48 if wlen(title) <= 20 else 40
+    while wlen(title) * tpt / 72 > w * 0.94 and tpt > 26: tpt -= 2   # 두 줄이 되면 소개 글과 겹친다
     text(sl, x, 1.22, w, 0.85, [[(title, {})]], pt=tpt, font=HEAD)
     lp = [runs_of(r['lead'], 15, hl=False)]; lh = text_h(lp, w, 15)
     text(sl, x, 2.15, w, lh, lp, pt=15, color='#33333d')
@@ -331,25 +329,41 @@ def cover(r):
         text(sl, x + 14 * PX + d + 14 * PX, y, w - d - 0.5, rh - 8 * PX, [[(it['t'], {})]], pt=13.5, anchor=MSO_ANCHOR.MIDDLE)
         y += rh
 
+def code_fits(im, h):
+    """제작하기 칸이 높이 h 안에 알아볼 크기로 들어가는지"""
+    aw = SW - 2 * M - 2 * CPAD; us = sizes(im['u']); labs = [lab_h(u) for u in im['u']]
+    s, _ = best_scale(us, aw, h - CTOP - CPAD - notes_h(im, aw), labs=labs)
+    return bool(s and s >= FITS)
+
 def step_student(r):
+    """위에서 아래로: 목표(왼쪽에 GIF) → 새 블록 → 제작하기. 제작하기가 안 들어가면 다음 장으로 넘기고 첫 장을 크게 쓴다"""
     sl = prs.slides.add_slide(BLANK); y0 = header(sl, r)
-    has_nb, g = bool(r['nb']), bool(r['goal'])
-    gap = 18 * PX; full = SW - 2 * M; half = (full - gap) / 2
-    gw = half if has_nb else full
-    pt, room = 15, SH - 0.3 - y0
-    gh = goal_panel(None, M, y0, gw, r['goal'], pt) if g else 0
-    while g and gh > room and pt > 12: pt -= 1; gh = goal_panel(None, M, y0, gw, r['goal'], pt)   # 목표가 길면 글을 줄여 한 장에
-    nh = nb_panel(None, M + gw + gap, y0, full - gw - gap, r['nb']) if has_nb else 0
-    up = max(gh, nh)
-    if g: goal_panel(sl, M, y0, gw, r['goal'], pt, h=up)
-    if has_nb: nb_panel(sl, (M + gw + gap) if g else M, y0, (full - gw - gap) if g else full, r['nb'], h=up)
-    if r['cd'] and r['cd']['u']: code_slides(r, r['cd'], '블록 만들기', '물음표 칸은 직접 채워요', INK, sl, y0 + up + gap + 4 * PX, r.get('okg'))
-    elif r.get('okg') and SH - 0.3 - (y0 + up + gap) > 1.6:
-        p = Image.open(os.path.join(D, r['okg'])).size; cy = y0 + up + gap + 4 * PX; w = min(4.6, (SH - 0.3 - cy - 0.5) * p[0] / p[1] + 0.2); ok_gif(sl, r['okg'], M + (full - w) / 2, cy, w)
-    for z in r.get('quiz') or []: quiz_slide(r, z['q'], z['c'], None); quiz_slide(r, z['q'], z['c'], z['a'])
+    gap = 14 * PX; full = SW - 2 * M; bottom = SH - 0.3; gif, goal = r.get('okg'), r['goal']; code = r['cd'] and r['cd']['u']
+    def top(gifw, pt, k, cols=False):
+        h = goal_panel(None, M, y0, full, goal, pt, None, gif, gifw) + gap if goal or gif else 0
+        return h + (nb_panel(None, M, y0, full, r['nb'], k, cols) + gap if r['nb'] else 0)
+    plan, one, cols = None, False, False
+    if code:
+        for t in ((2.75, 15, 1.0), (2.35, 14, 0.95), (2.0, 13, 0.9), (1.8, 12.5, 0.85)):
+            if code_fits(r['cd'], bottom - y0 - top(*t)): plan, one = t, True; break
+    if not plan:
+        for t in ((4.6, 20, 1.45), (4.2, 18, 1.35), (3.8, 17, 1.2), (3.2, 16, 1.1), (2.75, 15, 1.0), (2.75, 14, 1.0), (2.4, 13, 0.9), (2.2, 12, 0.9)):
+            plan = t
+            if y0 + top(*t) <= bottom + gap: break
+        else:   # 그래도 아래로 넘치면 새 블록을 한 줄에 나란히
+            cols = True
+            for t in ((2.75, 15, 1.0), (2.75, 14, 1.0), (2.4, 13, 0.9), (2.2, 12, 0.9)):
+                plan = t
+                if y0 + top(*t, True) <= bottom + gap: break
+    gifw, pt, k = plan; y = y0
+    if goal or gif: y += goal_panel(sl, M, y, full, goal, pt, None, gif, gifw) + gap
+    if r['nb']: y += nb_panel(sl, M, y, full, r['nb'], k, cols) + gap
+    if code: code_slides(r, r['cd'], '제작하기', '물음표 칸은 직접 채워요', INK, sl if one else None, y)
+    if QUIZ:
+        for z in r.get('quiz') or []: quiz_slide(r, z['q'], z['c'], None); quiz_slide(r, z['q'], z['c'], z['a'])
 
 def step_teacher(r):
-    for z in r.get('quizT') or []: quiz_slide(r, z['q'], [{'t': z['t'], 'ok': True}], z['a'])
+    for z in (r.get('quizT') or []) if QUIZ else []: quiz_slide(r, z['q'], [{'t': z['t'], 'ok': True}], z['a'])
     if r['an'] and r['an']['u']: code_slides(r, r['an'], '정답 코드', None, MINT, None, 0); return
     sl = prs.slides.add_slide(BLANK); y0 = header(sl, r)
     gh = goal_panel(sl, M, y0, SW - 2 * M, r['goal']) if r['goal'] else 0

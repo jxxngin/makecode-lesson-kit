@@ -13,7 +13,7 @@ const strip = s => s.replace(/<[^>]+>/g, "").trim();
 // 미리보기(게임 화면·나오는 것들): 본문에 <!--PV:키--> 가 있으면 .work/pv/<키>-pv.json (pv-build.py) 을 읽는다
 const PVD = process.env.PV_DIR || ".work/pv";
 const uri = f => /\.gif$/i.test(f) && process.env.GIF_HREF ? process.env.GIF_HREF + f : `data:image/${/\.gif$/i.test(f) ? "gif" : "png"};base64,` + readFileSync(PVD + "/" + f).toString("base64");
-// 단계 GIF: STEP_GIF_DIR(기본 .work/stepgif)/<단계id>.gif 가 있으면 블록 만들기 칸 오른쪽에 "이렇게 되면 성공"으로 넣는다.
+// 단계 GIF: STEP_GIF_DIR(기본 .work/stepgif)/<단계id>.gif 가 있으면 목표 칸 왼쪽에 "이렇게 되면 성공"으로 넣는다.
 // GIF_HREF 가 있으면 그림을 페이지에 넣지 않고 그 경로로 부른다 (아티팩트용: 파일을 따로 올림)
 const SGD = process.env.STEP_GIF_DIR || ".work/stepgif";
 const gifSrc = (dir, f) => process.env.GIF_HREF ? process.env.GIF_HREF + f : "data:image/gif;base64," + readFileSync(dir + "/" + f).toString("base64");
@@ -76,13 +76,13 @@ const slides = projects.map(P => {
   return cover + pv + P.steps.map(s => {
     idx++;
     const nb = s.nb.length ? `<div class="nb"><p class="tag">새 블록</p><ul>${s.nb.map(x => `<li><div class="blk">${chip(x.id)}</div><p>${x.d}</p></li>`).join("")}</ul></div>` : "";
-    const ex = s.ex ? `<div class="ex"><p class="tag">목표</p>${s.ex}</div>` : "";
+    const goal = g => s.ex || g ? `<div class="ex${g ? " hasg" : ""}">${g}<p class="tag">목표</p>${s.ex}</div>` : "", ex = goal("");
     const gf = s.id + ".gif", ok = existsSync(SGD + "/" + gf) ? `<figure class="okg"><img src="${gifSrc(SGD, gf)}" loading="lazy" alt="이 단계까지 만든 게임이 움직이는 모습"><figcaption>이렇게 되면 성공</figcaption></figure>` : "";
     const N = "①②③④⑤", quiz = (s.quiz || []).map(z => `<div class="quiz" data-quiz><p class="tag">퀴즈 <span>답을 골라 눌러 봐요</span></p><p class="qq">${z.q}</p><div class="qc">${z.c.map((c, i) => `<button type="button"${c.ok ? " data-ok" : ""}${c.why ? ` data-why="${c.why}"` : ""}><b>${N[i]}</b> ${c.t}</button>`).join("")}</div><p class="qr" aria-live="polite" hidden></p><button type="button" class="qs">답 보기</button><p class="qa" hidden><b>정답 ${N[z.c.findIndex(c => c.ok)]}</b> ${z.a}</p></div>`).join("");
     const quizT = (s.quiz || []).map(z => `<div class="quiz"><p class="tag">퀴즈 정답</p><p class="qq">${z.q}</p><p class="qa"><b>${N[z.c.findIndex(c => c.ok)]} ${z.c.find(c => c.ok).t}</b></p><p class="qw">${z.a}</p></div>`).join("");
-    const cd = s.q ? `<div class="cd"><p class="tag">블록 만들기 <span>물음표 칸은 직접 채워요</span></p>${ok ? `<div class="cdg"><div class="svg">${fill(s.q)}</div>${ok}</div>` : `<div class="svg">${fill(s.q)}</div>`}</div>` : ok;
+    const cd = s.q ? `<div class="cd"><p class="tag">제작하기 <span>물음표 칸은 직접 채워요</span></p><div class="svg">${fill(s.q)}</div></div>` : "";
     const an = s.ans ? `<div class="an"><p class="tag">정답 코드</p><div class="svg">${fill(s.ans)}</div></div>` : "";
-    const stu = `<div class="body${s.q ? "" : " nocode"}"><div class="read">${ex}${nb}</div>${quiz}${cd}</div>`;
+    const stu = `<div class="body${s.q ? "" : " nocode"}"><div class="read">${goal(ok)}${nb}</div>${quiz}${cd}</div>`;
     const tea = s.ans ? `<div class="tbody">${quizT}${an}</div>` : `<div class="tbody">${ex}${quizT}</div>`;
     const inner = MODE === "student" ? stu : MODE === "teacher" ? tea : stu + tea;
     return `<section class="slide" id="${s.id}" data-p="${P.id}" aria-label="${P.no} ${s.n}단계"><div class="inner">
@@ -116,7 +116,7 @@ VOICE: 교실 화면·학생 PC에서 한 단계씩 따라 하는 학습지. 해
 IDEA: 수업 슬라이드처럼 한 화면에 한 단계, 화살표로 넘긴다
 PICTURE: MakeCode 공식 렌더러로 그린 실제 블록 그림
 COLOUR and TYPE: 기존 교안과 같음 (코랄 레드·민트·노랑, Do Hyeon + Noto Sans KR)
-LAYOUT: 위에 목표 칸(노랑, 눈에 띄게)과 새 블록 칸(회색)을 나란히, 아래에 블록 만들기 칸, 아래에 블록 만들기 칸
+LAYOUT: 목표 칸(노랑, 왼쪽에 성공 GIF) → 새 블록 칸(회색) → 퀴즈 → 제작하기 칸을 위에서 아래로
 */
 :root{color-scheme:light dark;
  --bg:light-dark(#ffffff,#16161c);--ink:light-dark(#1b1b22,#f1f0f5);--soft:light-dark(#5b5b68,#b4b3c0);
@@ -192,25 +192,21 @@ kbd{font:inherit;font-weight:800;border:2px solid var(--line);border-radius:6px;
 .tbody .ex{max-width:900px}
 .cd{margin-top:18px}
 /* 새 블록 띠: 같은 크기 카드, 상자는 내용 폭만큼 */
-/* 위 두 칸: 목표(노랑) | 새 블록(회색), 아래 블록 만들기 */
-.read{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:stretch}
-.read:not(:has(.nb)){grid-template-columns:1fr}
-.nocode .read{max-width:900px}
+/* 위에서 아래로: 목표(노랑, 왼쪽에 GIF) → 새 블록(회색) → 퀴즈 → 제작하기 */
+.read{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.nb ul{display:flex;flex-wrap:wrap;gap:14px 36px}.nb li{max-width:100%}
+/* 목표 칸 왼쪽에 "이렇게 되면 성공" GIF */
+.hasg{display:grid;grid-template-columns:291px minmax(0,1fr);grid-template-rows:repeat(8,min-content) 1fr;gap:0 22px;align-items:start}
+.hasg>*{grid-column:2}.hasg>.okg{grid-column:1;grid-row:1/span 9}.ex.hasg>p.tag{margin-bottom:0}
 .read+.cd{margin-top:18px}
 .nb{background:var(--card);border-radius:18px;padding:16px}
 .nb .tag{font-size:21px;margin:0 0 10px}
-.nb ul{display:block}
-.nb li{padding:10px 0;border-top:1px dashed light-dark(#d4d6de,#3a3a46)}
-.nb li:first-child{border-top:0;padding-top:0}
 .nb li p{margin:6px 0 0;font-size:16px;line-height:1.55}
-.nb .blk svg{zoom:.85}
-/* 단계 GIF: 블록 오른쪽 */
-.cdg{display:grid;grid-template-columns:minmax(0,1fr) 291px;gap:18px;align-items:start}
+/* 단계 GIF */
 .okg{margin:0;background:var(--bg);border:2px solid var(--mint);border-radius:14px;padding:8px;text-align:center;width:100%;max-width:311px}
 .okg img{display:block;width:100%;height:auto;border-radius:6px;image-rendering:pixelated}
 .okg figcaption{margin-top:6px;font-family:"Do Hyeon",sans-serif;font-size:19px;color:var(--mint)}
-.read+.okg,.quiz+.okg{margin-top:18px}
-@media(max-width:860px){.cdg{grid-template-columns:1fr}}
+@media(max-width:700px){.hasg{grid-template-columns:1fr;grid-template-rows:none}.hasg>*,.hasg>.okg{grid-column:1;grid-row:auto}.hasg>.okg{margin:0 0 12px;max-width:none}}
 /* 퀴즈 칸 */
 .quiz{margin-top:18px;border:3px dashed var(--mint);border-radius:18px;padding:16px 18px;background:light-dark(#eefaf8,#142523)}
 .quiz .tag{color:var(--mint)}.quiz .qq{font-size:22px;font-weight:800;margin:0;line-height:1.45}
@@ -262,7 +258,7 @@ kbd{font:inherit;font-weight:800;border:2px solid var(--line);border-radius:6px;
 .side a:hover{background:var(--card)}
 .side a[aria-current=true]{background:var(--ytint)}
 .side ol a[aria-current=true]{background:var(--red);border-color:var(--red);color:#fff}
-@media(max-width:860px){.read{grid-template-columns:1fr}}
+
 @media(max-width:600px){body{font-size:17px}.num{width:50px;height:50px;font-size:28px}.top .t{font-size:18px}.top a.mc{display:none}}
 @media(prefers-reduced-motion:reduce){.track{transition:none}}
 /* 인쇄·PDF: 한 단계를 한 쪽에 */
